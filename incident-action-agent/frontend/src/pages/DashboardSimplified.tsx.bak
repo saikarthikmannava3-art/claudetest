@@ -1,0 +1,339 @@
+import { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import axios from 'axios';
+import { DraggableSection } from '../components/dashboard/DraggableSection';
+import { EngineeringResourcesSection } from '../components/dashboard/EngineeringResourcesSection';
+import { PriorityActionsSection } from '../components/dashboard/PriorityActionsSection';
+import { SprintProgressSection } from '../components/dashboard/SprintProgressSection';
+import { QuickLinksSection } from '../components/dashboard/QuickLinksSection';
+import { MeetingsSection } from '../components/dashboard/MeetingsSection';
+
+type UserRole = 'personal' | 'dev' | 'qa' | 'product' | 'manager' | 'pjm' | 'producer';
+
+interface DashboardSection {
+  id: string;
+  title: string;
+  subtitle?: string;
+  badge?: React.ReactNode;
+  component: React.ReactNode;
+}
+
+const STORAGE_KEY_PREFIX = 'dashboard_layout_';
+
+export const Dashboard = () => {
+  const [activeRole, setActiveRole] = useState<UserRole>('personal');
+  const [draggedSectionId, setDraggedSectionId] = useState<string | null>(null);
+  const [githubRepos, setGithubRepos] = useState<any[]>([]);
+  const [loadingGithub, setLoadingGithub] = useState(false);
+  const [githubError, setGithubError] = useState<string | null>(null);
+
+  // Fetch GitHub repos for dev role
+  useEffect(() => {
+    const fetchGithubRepos = async () => {
+      if (activeRole !== 'dev') return;
+
+      setLoadingGithub(true);
+      setGithubError(null);
+      try {
+        const response = await axios.get('http://localhost:8000/api/github/repos');
+        setGithubRepos(response.data.repositories || []);
+      } catch (error: any) {
+        console.error('Failed to fetch GitHub repos:', error);
+        setGithubError(
+          error.response?.data?.detail ||
+          'Failed to fetch GitHub repos. Please configure your GitHub token.'
+        );
+      } finally {
+        setLoadingGithub(false);
+      }
+    };
+
+    fetchGithubRepos();
+  }, [activeRole]);
+
+  // Define sections for each role
+  const getRoleSections = (role: UserRole): DashboardSection[] => {
+    switch (role) {
+      case 'personal':
+        return [
+          {
+            id: 'meetings',
+            title: 'Today\'s Meetings',
+            subtitle: 'Your scheduled meetings for today',
+            component: <MeetingsSection />,
+          },
+          {
+            id: 'quick-links',
+            title: 'Quick Links',
+            subtitle: 'Frequently accessed resources',
+            component: <QuickLinksSection />,
+          },
+        ];
+
+      case 'dev':
+        return [
+          {
+            id: 'priority-actions',
+            title: 'Priority Actions',
+            subtitle: 'Auto-synced from Jira • Updated in real-time',
+            badge: (
+              <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-semibold rounded-full border border-red-300 flex items-center gap-1">
+                <span className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+                Live
+              </span>
+            ),
+            component: <PriorityActionsSection />,
+          },
+          {
+            id: 'sprint-progress',
+            title: 'Sprint Progress',
+            subtitle: 'Current sprint objectives',
+            component: <SprintProgressSection />,
+          },
+          {
+            id: 'engineering-resources',
+            title: 'Engineering Resources',
+            subtitle: 'Quick access to your engineering tools',
+            component: (
+              <EngineeringResourcesSection
+                githubRepos={githubRepos}
+                loadingGithub={loadingGithub}
+                githubError={githubError}
+              />
+            ),
+          },
+        ];
+
+      case 'qa':
+        return [
+          {
+            id: 'priority-actions',
+            title: 'Test Cases',
+            subtitle: 'Active test plans and results',
+            component: <PriorityActionsSection />,
+          },
+          {
+            id: 'sprint-progress',
+            title: 'Sprint Testing Progress',
+            subtitle: 'Current sprint test coverage',
+            component: <SprintProgressSection />,
+          },
+        ];
+
+      case 'product':
+        return [
+          {
+            id: 'sprint-progress',
+            title: 'Product Roadmap',
+            subtitle: 'Current sprint and upcoming features',
+            component: <SprintProgressSection />,
+          },
+          {
+            id: 'priority-actions',
+            title: 'Product Backlog',
+            subtitle: 'Prioritized user stories',
+            component: <PriorityActionsSection />,
+          },
+        ];
+
+      case 'manager':
+        return [
+          {
+            id: 'sprint-progress',
+            title: 'Team Performance',
+            subtitle: 'Sprint velocity and team metrics',
+            component: <SprintProgressSection />,
+          },
+          {
+            id: 'priority-actions',
+            title: 'Team Priorities',
+            subtitle: 'Critical items requiring attention',
+            component: <PriorityActionsSection />,
+          },
+          {
+            id: 'engineering-resources',
+            title: 'Team Resources',
+            subtitle: 'Team tools and documentation',
+            component: (
+              <EngineeringResourcesSection
+                githubRepos={githubRepos}
+                loadingGithub={loadingGithub}
+                githubError={githubError}
+              />
+            ),
+          },
+        ];
+
+      case 'pjm':
+        return [
+          {
+            id: 'sprint-progress',
+            title: 'Project Timeline',
+            subtitle: 'Milestones and deliverables',
+            component: <SprintProgressSection />,
+          },
+          {
+            id: 'priority-actions',
+            title: 'Project Risks',
+            subtitle: 'Items requiring project management attention',
+            component: <PriorityActionsSection />,
+          },
+        ];
+
+      case 'producer':
+        return [
+          {
+            id: 'sprint-progress',
+            title: 'Production Metrics',
+            subtitle: 'Release tracking and deployment status',
+            component: <SprintProgressSection />,
+          },
+          {
+            id: 'priority-actions',
+            title: 'Production Issues',
+            subtitle: 'Active incidents and monitoring',
+            component: <PriorityActionsSection />,
+          },
+        ];
+
+      default:
+        return [];
+    }
+  };
+
+  // Load saved section order for current role
+  const [sections, setSections] = useState<DashboardSection[]>([]);
+
+  useEffect(() => {
+    const defaultSections = getRoleSections(activeRole);
+    const savedOrder = localStorage.getItem(STORAGE_KEY_PREFIX + activeRole);
+
+    if (savedOrder) {
+      try {
+        const orderArray: string[] = JSON.parse(savedOrder);
+        const orderedSections = orderArray
+          .map(id => defaultSections.find(s => s.id === id))
+          .filter((s): s is DashboardSection => s !== undefined);
+
+        // Add any new sections that weren't in saved order
+        const newSections = defaultSections.filter(
+          s => !orderArray.includes(s.id)
+        );
+
+        setSections([...orderedSections, ...newSections]);
+      } catch {
+        setSections(defaultSections);
+      }
+    } else {
+      setSections(defaultSections);
+    }
+  }, [activeRole, githubRepos, loadingGithub, githubError]);
+
+  // Save section order when it changes
+  const saveSectionOrder = (newSections: DashboardSection[]) => {
+    const order = newSections.map(s => s.id);
+    localStorage.setItem(STORAGE_KEY_PREFIX + activeRole, JSON.stringify(order));
+  };
+
+  // Drag handlers
+  const handleDragStart = (id: string) => {
+    setDraggedSectionId(id);
+  };
+
+  const handleDrop = (targetId: string) => {
+    if (!draggedSectionId || draggedSectionId === targetId) {
+      setDraggedSectionId(null);
+      return;
+    }
+
+    const draggedIndex = sections.findIndex(s => s.id === draggedSectionId);
+    const targetIndex = sections.findIndex(s => s.id === targetId);
+
+    if (draggedIndex === -1 || targetIndex === -1) {
+      setDraggedSectionId(null);
+      return;
+    }
+
+    const newSections = [...sections];
+    const [draggedSection] = newSections.splice(draggedIndex, 1);
+    newSections.splice(targetIndex, 0, draggedSection);
+
+    setSections(newSections);
+    saveSectionOrder(newSections);
+    setDraggedSectionId(null);
+  };
+
+  // Role definitions
+  const roles: { value: UserRole; label: string; color: string }[] = [
+    { value: 'personal', label: 'Personal', color: 'bg-teams-purple' },
+    { value: 'dev', label: 'Developer', color: 'bg-blue-600' },
+    { value: 'qa', label: 'QA', color: 'bg-green-600' },
+    { value: 'product', label: 'Product', color: 'bg-purple-600' },
+    { value: 'manager', label: 'Manager', color: 'bg-orange-600' },
+    { value: 'pjm', label: 'PJM', color: 'bg-indigo-600' },
+    { value: 'producer', label: 'Producer', color: 'bg-pink-600' },
+  ];
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Role Tabs */}
+      <div className="bg-white border-b border-gray-200 sticky top-16 z-40">
+        <div className="px-8 py-4">
+          <div className="flex items-center gap-2 overflow-x-auto">
+            {roles.map((role) => (
+              <button
+                key={role.value}
+                onClick={() => setActiveRole(role.value)}
+                className={`
+                  px-4 py-2 rounded-lg font-semibold text-sm whitespace-nowrap transition-all
+                  ${
+                    activeRole === role.value
+                      ? `${role.color} text-white shadow-md`
+                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  }
+                `}
+              >
+                {role.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Dashboard Content */}
+      <div className="px-8 py-6">
+        <div className="max-w-7xl mx-auto">
+          {/* Welcome Header */}
+          <div className="mb-8">
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">
+              {roles.find(r => r.value === activeRole)?.label} Dashboard
+            </h1>
+            <p className="text-gray-600">
+              Manage your work and stay organized
+            </p>
+          </div>
+
+          {/* Draggable Sections */}
+          <AnimatePresence mode="popLayout">
+            <div className="space-y-6">
+              {sections.map((section) => (
+                <DraggableSection
+                  key={section.id}
+                  id={section.id}
+                  title={section.title}
+                  subtitle={section.subtitle}
+                  badge={section.badge}
+                  onDragStart={handleDragStart}
+                  onDrop={handleDrop}
+                  isDragging={draggedSectionId === section.id}
+                >
+                  {section.component}
+                </DraggableSection>
+              ))}
+            </div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
+};
