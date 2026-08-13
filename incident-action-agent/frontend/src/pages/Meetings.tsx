@@ -5,13 +5,10 @@ import {
   Users,
   Video,
   Plus,
-  FileText,
   List,
-  Grid,
   ExternalLink,
   Copy,
   Check,
-  Edit,
   Trash2,
   RefreshCw,
 } from 'lucide-react';

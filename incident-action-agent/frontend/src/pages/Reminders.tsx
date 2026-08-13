@@ -7,7 +7,7 @@ export const Reminders = () => {
   const [searchParams] = useSearchParams();
   const typeParam = searchParams.get('type');
   const [activeTab, setActiveTab] = useState<'personal' | 'team'>('team');
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [_showCreateModal, setShowCreateModal] = useState(false);
 
   // Set initial tab based on URL parameter
   useEffect(() => {
@@ -59,15 +59,6 @@ export const Reminders = () => {
       recipients: ['engineering-team@sephora.com']
     }
   ];
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'sent': return 'text-status-success';
-      case 'pending': return 'text-status-warning';
-      case 'failed': return 'text-status-error';
-      default: return 'text-primary-600';
-    }
-  };
 
   const formatTimeRemaining = (scheduledTime: string) => {
     const diff = new Date(scheduledTime).getTime() - Date.now();

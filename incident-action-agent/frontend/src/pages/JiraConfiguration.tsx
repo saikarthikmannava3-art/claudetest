@@ -198,7 +198,7 @@ export const JiraConfiguration = () => {
               <input
                 type={showToken ? 'text' : 'password'}
                 value={config.token}
-                onChange={(e) => setConfig({ ...config, apiToken: e.target.value })}
+                onChange={(e) => setConfig({ ...config, token: e.target.value })}
                 className="w-full px-4 py-3 pr-12 bg-primary-50 border border-primary-200 rounded-lg focus:border-accent-gold outline-none transition-colors font-mono text-sm"
                 placeholder="Enter your Jira Personal Access Token"
               />

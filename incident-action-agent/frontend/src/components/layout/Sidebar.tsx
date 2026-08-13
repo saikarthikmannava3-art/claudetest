@@ -34,6 +34,8 @@ import {
   Database,
   FileText as FileTextIcon,
   HelpCircle,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { useAppStore } from '../../store/appStore';
 
@@ -93,7 +95,7 @@ const defaultNavigation = [
 
 export const Sidebar = () => {
   const location = useLocation();
-  const { sidebarOpen } = useAppStore();
+  const { sidebarOpen, darkMode, toggleDarkMode } = useAppStore();
   const [favorites, setFavorites] = useState<string[]>([]);
   const [draggedItem, setDraggedItem] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -310,6 +312,16 @@ export const Sidebar = () => {
 
       {/* Footer */}
       <div className="p-4 border-t border-gray-200">
+        <button
+          onClick={() => {
+            toggleDarkMode();
+            document.documentElement.classList.toggle('dark');
+          }}
+          className="flex items-center space-x-2 w-full px-3 py-2 mb-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+        >
+          {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          <span>{darkMode ? 'Light Mode' : 'Dark Mode'}</span>
+        </button>
         <div className="text-xs text-gray-500">
           <p className="font-semibold mb-1">SPA v1.0.0</p>
           <p>Powered by AI</p>

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Send,
   Sparkles,
@@ -13,7 +13,10 @@ import {
   MessageCircle,
   ArrowRight,
   Star,
+  Loader2,
 } from 'lucide-react';
+import { api } from '../services/api';
+import { useAppStore } from '../store/appStore';
 
 interface Message {
   id: string;
@@ -28,6 +31,7 @@ interface Action {
   type: string;
   label: string;
   data?: any;
+  status?: 'idle' | 'loading' | 'done' | 'error';
 }
 
 export const AIAssistant = () => {
@@ -37,6 +41,55 @@ export const AIAssistant = () => {
   const [showWelcome, setShowWelcome] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const addToast = useAppStore((s) => s.addToast);
+
+  const extractTitle = (content: string): string => {
+    const boldMatch = content.match(/\*\*([^*]+)\*\*/g);
+    if (boldMatch && boldMatch.length >= 2) {
+      return boldMatch[1].replace(/\*\*/g, '').trim();
+    }
+    return content.split('\n').find((l) => l.trim().length > 0)?.trim() || 'Untitled';
+  };
+
+  const updateActionStatus = (messageId: string, actionIdx: number, status: Action['status']) => {
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== messageId || !msg.actions) return msg;
+        const updated = msg.actions.map((a, i) =>
+          i === actionIdx ? { ...a, status } : a
+        );
+        return { ...msg, actions: updated };
+      })
+    );
+  };
+
+  const executeAction = useCallback(async (action: Action, messageId: string, actionIdx: number, content: string) => {
+    if (action.status === 'loading' || action.status === 'done') return;
+
+    const title = extractTitle(content);
+    updateActionStatus(messageId, actionIdx, 'loading');
+
+    try {
+      switch (action.type) {
+        case 'create-task':
+          await api.post('/tasks', { title, priority: 'medium', status: 'todo' });
+          break;
+        case 'create-reminder':
+          await api.post('/reminders', { title, details: title, scheduledAt: new Date(Date.now() + 86400000).toISOString() });
+          break;
+        case 'create-jira':
+          await api.post('/integrations/jira/issues', { summary: title, project: 'PDE', issueType: 'Bug', priority: 'Medium' });
+          break;
+        default:
+          throw new Error(`Unknown action: ${action.type}`);
+      }
+      updateActionStatus(messageId, actionIdx, 'done');
+      addToast({ type: 'success', message: `${action.label} completed successfully` });
+    } catch (err: any) {
+      updateActionStatus(messageId, actionIdx, 'error');
+      addToast({ type: 'error', message: err?.response?.data?.message || err.message || 'Action failed' });
+    }
+  }, [addToast]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -449,10 +502,26 @@ Try asking me something, or click a suggestion below!`,
                           {message.actions.map((action, idx) => (
                             <button
                               key={idx}
-                              className="flex items-center space-x-2 px-5 py-2.5 bg-accent-gold hover:bg-accent-light-gold text-sephora-black rounded-full font-semibold text-sm transition-all shadow-sm hover:shadow-md"
+                              onClick={() => executeAction(action, message.id, idx, message.content)}
+                              disabled={action.status === 'loading' || action.status === 'done'}
+                              className={`flex items-center space-x-2 px-5 py-2.5 rounded-full font-semibold text-sm transition-all shadow-sm hover:shadow-md ${
+                                action.status === 'done'
+                                  ? 'bg-green-100 text-green-700 cursor-default'
+                                  : action.status === 'error'
+                                    ? 'bg-red-100 text-red-700 hover:bg-red-200'
+                                    : action.status === 'loading'
+                                      ? 'bg-primary-200 text-primary-500 cursor-wait'
+                                      : 'bg-accent-gold hover:bg-accent-light-gold text-sephora-black'
+                              }`}
                             >
-                              <Zap className="w-4 h-4" />
-                              <span>{action.label}</span>
+                              {action.status === 'loading' ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : action.status === 'done' ? (
+                                <CheckCircle2 className="w-4 h-4" />
+                              ) : (
+                                <Zap className="w-4 h-4" />
+                              )}
+                              <span>{action.status === 'done' ? 'Created!' : action.status === 'error' ? 'Retry' : action.label}</span>
                             </button>
                           ))}
                         </div>

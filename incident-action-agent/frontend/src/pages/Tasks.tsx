@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { CheckSquare, Square, Plus, Trash2, Clock } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { CheckSquare, Square, Plus, Trash2, Clock, Loader2, X } from 'lucide-react';
+import { api } from '../services/api';
+import { useAppStore } from '../store/appStore';
 
 interface Task {
   id: string;
@@ -12,41 +14,87 @@ interface Task {
   created_at: string;
 }
 
-const mockTasks: Task[] = [
-  {
-    id: '1',
-    title: 'Review SonarQube quality gates',
-    description: 'Check all services meet minimum coverage requirements',
-    completed: false,
-    priority: 'high',
-    due_date: new Date(Date.now() + 1000 * 60 * 60 * 24).toISOString(),
-    jira_link: 'https://jira.sephora.com/browse/TASK-123',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: '2',
-    title: 'Update incident runbooks',
-    description: 'Add new procedures for API Gateway incidents',
-    completed: false,
-    priority: 'medium',
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: '3',
-    title: 'Review last week\'s incidents',
-    completed: true,
-    priority: 'medium',
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24 * 7).toISOString(),
-  },
-];
+interface NewTaskForm {
+  title: string;
+  description: string;
+  priority: 'low' | 'medium' | 'high';
+  due_date: string;
+}
+
+const emptyForm: NewTaskForm = { title: '', description: '', priority: 'medium', due_date: '' };
 
 export const Tasks = () => {
-  const [tasks, setTasks] = useState<Task[]>(mockTasks);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState<NewTaskForm>(emptyForm);
+  const addToast = useAppStore((s) => s.addToast);
 
-  const toggleTask = (id: string) => {
-    setTasks(tasks.map((task) =>
-      task.id === id ? { ...task, completed: !task.completed } : task
-    ));
+  const fetchTasks = useCallback(async () => {
+    try {
+      setLoading(true);
+      const { data } = await api.get<Task[]>('/tasks');
+      setTasks(data);
+    } catch {
+      addToast({ type: 'error', message: 'Failed to load tasks' });
+    } finally {
+      setLoading(false);
+    }
+  }, [addToast]);
+
+  useEffect(() => {
+    fetchTasks();
+  }, [fetchTasks]);
+
+  const toggleTask = async (task: Task) => {
+    const prev = [...tasks];
+    const updated = { ...task, completed: !task.completed };
+    setTasks(tasks.map((t) => (t.id === task.id ? updated : t)));
+    try {
+      await api.patch(`/tasks/${task.id}`, { completed: !task.completed });
+      addToast({ type: 'success', message: updated.completed ? 'Task completed' : 'Task reopened' });
+    } catch {
+      setTasks(prev);
+      addToast({ type: 'error', message: 'Failed to update task' });
+    }
+  };
+
+  const deleteTask = async (id: string) => {
+    const prev = [...tasks];
+    setTasks(tasks.filter((t) => t.id !== id));
+    try {
+      await api.delete(`/tasks/${id}`);
+      addToast({ type: 'success', message: 'Task deleted' });
+    } catch {
+      setTasks(prev);
+      addToast({ type: 'error', message: 'Failed to delete task' });
+    }
+  };
+
+  const createTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.title.trim()) return;
+    setSubmitting(true);
+    try {
+      const payload: Record<string, unknown> = {
+        title: form.title.trim(),
+        description: form.description.trim() || undefined,
+        priority: form.priority,
+      };
+      if (form.due_date) {
+        payload.due_date = new Date(form.due_date).toISOString();
+      }
+      const { data } = await api.post<Task>('/tasks', payload);
+      setTasks((prev) => [data, ...prev]);
+      setForm(emptyForm);
+      setShowModal(false);
+      addToast({ type: 'success', message: 'Task created' });
+    } catch {
+      addToast({ type: 'error', message: 'Failed to create task' });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const incompleteTasks = tasks.filter((t) => !t.completed);
@@ -58,6 +106,14 @@ export const Tasks = () => {
     low: 'bg-status-info/10 text-status-info border-status-info',
   };
 
+  if (loading) {
+    return (
+      <div className="p-6 max-w-5xl mx-auto flex items-center justify-center min-h-[50vh]">
+        <Loader2 className="w-8 h-8 text-accent-gold animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="p-6 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-6">
@@ -68,7 +124,7 @@ export const Tasks = () => {
           </p>
         </div>
 
-        <button className="btn-gold flex items-center space-x-2">
+        <button onClick={() => setShowModal(true)} className="btn-gold flex items-center space-x-2">
           <Plus className="w-4 h-4" />
           <span>New Task</span>
         </button>
@@ -82,7 +138,7 @@ export const Tasks = () => {
             <div key={task.id} className="card p-4 hover:shadow-md transition-all">
               <div className="flex items-start space-x-4">
                 <button
-                  onClick={() => toggleTask(task.id)}
+                  onClick={() => toggleTask(task)}
                   className="mt-1 flex-shrink-0"
                 >
                   <Square className="w-5 h-5 text-primary-400 hover:text-accent-gold transition-colors" />
@@ -119,13 +175,13 @@ export const Tasks = () => {
                         rel="noopener noreferrer"
                         className="text-accent-gold hover:underline"
                       >
-                        View in Jira →
+                        View in Jira
                       </a>
                     )}
                   </div>
                 </div>
 
-                <button className="p-1.5 hover:bg-status-error/10 rounded-md">
+                <button onClick={() => deleteTask(task.id)} className="p-1.5 hover:bg-status-error/10 rounded-md">
                   <Trash2 className="w-4 h-4 text-status-error" />
                 </button>
               </div>
@@ -152,7 +208,7 @@ export const Tasks = () => {
               <div key={task.id} className="card p-4 opacity-60 hover:opacity-100 transition-opacity">
                 <div className="flex items-start space-x-4">
                   <button
-                    onClick={() => toggleTask(task.id)}
+                    onClick={() => toggleTask(task)}
                     className="mt-1 flex-shrink-0"
                   >
                     <CheckSquare className="w-5 h-5 text-status-success" />
@@ -164,12 +220,95 @@ export const Tasks = () => {
                     </h3>
                   </div>
 
-                  <button className="p-1.5 hover:bg-status-error/10 rounded-md">
+                  <button onClick={() => deleteTask(task.id)} className="p-1.5 hover:bg-status-error/10 rounded-md">
                     <Trash2 className="w-4 h-4 text-status-error" />
                   </button>
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* New Task Modal */}
+      {showModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="card p-6 w-full max-w-md mx-4">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-xl font-bold text-sephora-black">New Task</h2>
+              <button onClick={() => { setShowModal(false); setForm(emptyForm); }} className="p-1 hover:bg-primary-100 rounded">
+                <X className="w-5 h-5 text-primary-500" />
+              </button>
+            </div>
+
+            <form onSubmit={createTask} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-sephora-black mb-1">Title *</label>
+                <input
+                  type="text"
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  className="w-full px-3 py-2 border border-primary-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent-gold text-sm"
+                  placeholder="Task title"
+                  required
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-sephora-black mb-1">Description</label>
+                <textarea
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  className="w-full px-3 py-2 border border-primary-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent-gold text-sm"
+                  placeholder="Optional description"
+                  rows={3}
+                />
+              </div>
+
+              <div className="flex space-x-4">
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-sephora-black mb-1">Priority</label>
+                  <select
+                    value={form.priority}
+                    onChange={(e) => setForm({ ...form, priority: e.target.value as NewTaskForm['priority'] })}
+                    className="w-full px-3 py-2 border border-primary-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent-gold text-sm"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-sephora-black mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={form.due_date}
+                    onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+                    className="w-full px-3 py-2 border border-primary-300 rounded-md focus:outline-none focus:ring-2 focus:ring-accent-gold text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end space-x-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => { setShowModal(false); setForm(emptyForm); }}
+                  className="px-4 py-2 text-sm font-medium text-primary-600 hover:bg-primary-100 rounded-md"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !form.title.trim()}
+                  className="btn-gold flex items-center space-x-2 disabled:opacity-50"
+                >
+                  {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{submitting ? 'Creating...' : 'Create Task'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

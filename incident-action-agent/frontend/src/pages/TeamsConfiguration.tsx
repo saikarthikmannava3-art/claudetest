@@ -40,7 +40,7 @@ export const TeamsConfiguration = () => {
     email: 'saikarthik.mannava@sephora.com', // Pre-filled
   });
 
-  const [status, setStatus] = useState<ConnectionStatus>({
+  const [status, _setStatus] = useState<ConnectionStatus>({
     connected: false,
   });
 
@@ -205,7 +205,7 @@ export const TeamsConfiguration = () => {
         <h2 className="text-xl font-bold text-sephora-black mb-6">Setup Progress</h2>
 
         <div className="space-y-6">
-          {steps.map((step, idx) => {
+          {steps.map((step, _idx) => {
             const Icon = step.icon;
             return (
               <div key={step.number} className="flex items-start gap-4">

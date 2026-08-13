@@ -3,7 +3,7 @@ import { useIncidents, useIncidentMetrics } from '../hooks/useIncidents';
 import { LoadingSpinner } from '../components/common/LoadingSpinner';
 import { Badge } from '../components/common/Badge';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
-import { Search, Filter, CheckSquare } from 'lucide-react';
+import { Search, Filter, CheckSquare, Download } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -43,6 +43,27 @@ export const History = () => {
     } else {
       setList([...list, value]);
     }
+  };
+
+  const exportCSV = () => {
+    if (!filteredIncidents?.length) return;
+    const headers = ['Title', 'Service', 'Branch', 'Severity', 'Status', 'Created At'];
+    const rows = filteredIncidents.map((inc) => [
+      `"${inc.title.replace(/"/g, '""')}"`,
+      inc.service,
+      inc.branch || 'N/A',
+      inc.severity,
+      inc.status,
+      new Date(inc.created_at).toISOString(),
+    ]);
+    const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `incidents-${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   if (isLoading) {
@@ -282,6 +303,13 @@ export const History = () => {
             </div>
             <button className="p-2 border border-primary-300 rounded-md hover:bg-primary-50">
               <Filter className="w-4 h-4" />
+            </button>
+            <button
+              onClick={exportCSV}
+              className="flex items-center space-x-1 px-3 py-2 bg-accent-gold text-sephora-black text-sm font-medium rounded-md hover:bg-accent-light-gold transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Export CSV</span>
             </button>
           </div>
         </div>

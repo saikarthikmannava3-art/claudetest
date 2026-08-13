@@ -5,11 +5,6 @@ import axios from 'axios';
 
 const API_BASE_URL = 'http://localhost:8000';
 
-interface LoginRequest {
-  email: string;
-  password: string;
-}
-
 interface LoginResponse {
   access_token: string;
   token_type: string;

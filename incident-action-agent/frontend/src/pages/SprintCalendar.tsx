@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from 'react';
 import {
   Calendar,
   Bell,
-  AlertTriangle,
   Rocket,
   Snowflake,
   ShoppingBag,
@@ -318,7 +317,7 @@ interface Reminder {
 }
 
 export const SprintCalendar = () => {
-  const [selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
+  const [_selectedSprint, setSelectedSprint] = useState<Sprint | null>(null);
   const [filterType, setFilterType] = useState<'all' | 'current' | 'upcoming' | 'freeze' | 'leave'>('all');
 
   const today = new Date();

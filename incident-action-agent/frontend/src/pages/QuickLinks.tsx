@@ -2,8 +2,6 @@ import { useState } from 'react';
 import {
   ExternalLink,
   Plus,
-  Edit,
-  Trash2,
   FileText,
   MessageCircle,
   Mail,

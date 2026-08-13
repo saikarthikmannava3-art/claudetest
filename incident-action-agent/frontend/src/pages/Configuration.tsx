@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import { Save, TestTube } from 'lucide-react';
+import { Save, TestTube, Loader2 } from 'lucide-react';
+import { configApi } from '../services/api';
+import { useAppStore } from '../store/appStore';
 
 export const Configuration = () => {
+  const { addToast } = useAppStore();
+  const [saving, setSaving] = useState(false);
   const [config, setConfig] = useState({
     jira: {
       url: 'https://jira.sephora.com',
@@ -24,9 +28,16 @@ export const Configuration = () => {
     },
   });
 
-  const handleSave = () => {
-    console.log('Saving config:', config);
-    // TODO: Implement save
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await configApi.update(config);
+      addToast({ type: 'success', message: 'Configuration saved successfully' });
+    } catch (error: any) {
+      addToast({ type: 'error', message: 'Failed to save configuration: ' + (error.message || 'Unknown error') });
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleTest = async (integration: string) => {
@@ -288,9 +299,9 @@ export const Configuration = () => {
 
         {/* Save Button */}
         <div className="flex justify-end">
-          <button onClick={handleSave} className="btn-primary flex items-center space-x-2">
-            <Save className="w-4 h-4" />
-            <span>Save Configuration</span>
+          <button onClick={handleSave} disabled={saving} className="btn-primary flex items-center space-x-2 disabled:opacity-50">
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            <span>{saving ? 'Saving...' : 'Save Configuration'}</span>
           </button>
         </div>
       </div>
